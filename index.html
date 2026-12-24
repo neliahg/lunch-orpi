@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הזמנת צהריים</title>
+<meta name="claude:search" content="Hebrew lunch ordering app. Employees pick a main dish, a side and a salad from today's menu; an admin uploads the weekly menu image, checks what was read, follows the day's orders and downloads them as Excel.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121a15);--soft:light-dark(#eef5ec,#1c2820);--ink:light-dark(#17231b,#eaf2ea);--mute:light-dark(#566359,#a3b3a7);
+--line:light-dark(#cfdccf,#35463a);--head:#17553a;--green:light-dark(#17693f,#7fd3a2);--act:#b8391f;--bad:light-dark(#a82510,#ff9d87);--warn:light-dark(#fff0cf,#4a3710)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Rubik,Arial,sans-serif;overflow-x:clip}
+header{background:var(--head);color:#fff}
+.in{max-width:1080px;margin:auto;padding:0 16px}
+header .in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-block:12px}
+h1{font-size:22px;margin:0;margin-inline-end:auto}
+h2{font-size:32px;line-height:1.1;margin:0 0 4px}
+h3{font-size:20px;margin:0;color:var(--green)}
+p{margin:0 0 12px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px 16px}
+button:disabled{opacity:.55;cursor:default}
+.go{background:var(--act);border-color:var(--act);color:#fff;font-weight:500}
+header button{background:transparent;color:#fff;border-color:#ffffff66}
+:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+input:not([type=radio],[type=checkbox],[type=file]),select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+label.f{display:block;margin-bottom:12px}label.f>span{display:block;font-size:15px;color:var(--mute)}
+nav{background:var(--soft);border-bottom:1px solid var(--line)}
+nav .in{display:flex;overflow-x:auto}
+nav button{border:0;border-radius:0;background:none;flex:none;border-bottom:3px solid transparent}
+nav button[aria-current=page]{border-color:var(--act);font-weight:700}
+main.in{padding-block:24px 110px}
+.mute{color:var(--mute);font-size:15px}
+.err{color:var(--bad);font-weight:500}
+.note{background:var(--warn);border-radius:8px;padding:10px 14px;margin-bottom:14px}
+.narrow{max-width:420px;margin-inline:auto}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:16px}
+.row label.f{margin:0}
+/* order */
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;margin-top:20px}
+fieldset{border:0;padding:0;margin:0 0 20px}legend{padding:0;font-size:20px;font-weight:700;color:var(--green);margin-bottom:4px}
+.opt{display:flex;gap:12px;align-items:center;padding:10px 8px;border-bottom:1px solid var(--line);min-height:48px;cursor:pointer}
+.opt input{width:20px;height:20px;accent-color:var(--act);flex:none;margin:0}
+.opt:has(:checked){background:var(--soft);font-weight:500}
+.bar{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:2}
+.bar .in{display:flex;gap:14px;align-items:center;padding-block:10px}.bar p{margin:0;flex:1;font-size:15px}
+.done{background:var(--soft);border-radius:12px;padding:24px;max-width:560px;margin-top:16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:12px 0 20px}dt{color:var(--mute)}dd{margin:0;font-weight:500}
+/* review */
+.day{border-top:2px solid var(--green);padding-block:16px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px}
+.day img{width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+.day h3{margin:14px 0 6px}
+.dish{display:grid;grid-template-columns:minmax(0,1fr) 128px 44px;gap:6px;margin-bottom:6px}
+.dish button{padding:0}
+.dish.info input{color:var(--mute)}
+@media(max-width:700px){.day{grid-template-columns:1fr}.day img{max-height:380px;object-fit:contain}.dish{grid-template-columns:minmax(0,1fr) 116px 40px}}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{text-align:start;color:var(--mute);font-weight:500;font-size:15px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.scroll{overflow-x:auto;margin-bottom:24px}.scroll table{min-width:640px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;margin:8px 0 28px}
+.sum li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+ul{list-style:none;margin:0;padding:0}
+.big{font-size:32px;font-weight:700}
+#demo{background:var(--warn)}#demo .in{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding-block:8px;font-size:15px}
+#demo label{display:flex;gap:6px;align-items:center}#demo select{width:auto}
+</style>
+</head>
+<body>
+<div id="demo" hidden></div>
+<header><div class="in"><h1>הזמנת צהריים</h1><span id="who"></span><button id="logout" hidden>התנתקות</button></div></header>
+<nav id="nav" hidden><div class="in"></div></nav>
+<main class="in" id="view"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="menu-parser.js"></script>
+<script>
+{
+// ===== Settings =====
+// Google Apps Script web app URL (Deploy → Web app → /exec). While empty, the page runs as a demo.
+const SCRIPT_URL = "";
+const TIMEOUT_MS = 60000;
+const SESSION_KEY = "lunchMenu.session", DEVICE_KEY = "lunchMenu.device";
+
+// ===== Helpers =====
+const $ = s => document.querySelector(s);
+const view = $("#view");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const load = k => { try{ return JSON.parse(localStorage.getItem(k)) }catch(e){ return null } };
+const save = (k, v) => { try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) }catch(e){} };
+const DAYS = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+const toDate = key => { const [y,m,d] = key.split("-").map(Number); return new Date(y, m-1, d) };
+const toKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate()+n); return toKey(d) };
+const dayName = key => "יום " + DAYS[toDate(key).getDay()];
+const shortDate = key => { const d = toDate(key); return d.getDate() + "/" + (d.getMonth()+1) + "/" + d.getFullYear() };
+const KIND = { main:"מנה עיקרית", side:"תוספת", salad:"סלט", info:"לא לבחירה" };
+const SECTION = { chef:"פינת שף", mains:"מנות עיקריות", salad:"סלט בהרכבה לבחירה" };
+
+let session = SCRIPT_URL ? load(SESSION_KEY) : null;
+let device = load(DEVICE_KEY);
+if(!device){ device = "dev-" + Math.random().toString(36).slice(2,8); save(DEVICE_KEY, device) }
+let tab = "order", turn = 0;   // turn: ignores answers that arrive after the user moved to another screen
+
+// ===== Server =====
+async function api(action, payload = {}){
+  const body = JSON.stringify({ ...payload, action, token: session?.token, device });
+  let data;
+  if(!SCRIPT_URL) data = await window.demoApi(body);
+  else{
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try{
+      // text/plain avoids a CORS preflight, which Apps Script doesn't support
+      const res = await fetch(SCRIPT_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body, signal: ctrl.signal });
+      data = await res.json();
+    }catch(e){ throw new Error(navigator.onLine ? "שגיאה בחיבור לשרת. נסו שוב" : "אין חיבור לרשת") }
+    finally{ clearTimeout(timer) }
+  }
+  if(data.auth === false){ setSession(null); login("החיבור פג. יש להיכנס מחדש"); throw new Error("") }
+  if(!data.ok) throw Object.assign(new Error(data.error || "שגיאה"), { stale: data.stale });
+  return data;
+}
+function setSession(s){ session = s; if(SCRIPT_URL) save(SESSION_KEY, s) }
+// Runs an action from a button: disabled while working, errors shown next to it
+async function busy(btn, err, fn){
+  const text = btn.textContent;
+  btn.disabled = true; btn.textContent = "רגע..."; err.textContent = "";
+  try{ return await fn() }catch(e){ err.textContent = e.message; if(e.stale) err.dataset.stale = 1 }
+  finally{ btn.disabled = false; btn.textContent = text }
+}
+
+// ===== Frame =====
+const TABS = { order:["ההזמנה שלי", order], orders:["הזמנות", orders], menu:["תפריט", menu], users:["עובדים", users], settings:["הגדרות", settings] };
+function frame(){
+  $("#who").textContent = session ? session.user.name + " · " + session.user.username : "";
+  $("#logout").hidden = !session || !SCRIPT_URL;
+  const admin = session?.user.role === "admin";
+  $("#nav").hidden = !admin;
+  $("#nav .in").innerHTML = admin ? Object.entries(TABS).map(([k,[t]]) => `<button data-tab="${k}" ${k===tab?'aria-current="page"':""}>${t}</button>`).join("") : "";
+}
+async function open(t){
+  tab = t; const my = ++turn; frame();
+  view.innerHTML = '<p class="mute">טוען...</p>';
+  try{ await TABS[t][1](() => my === turn) }
+  catch(e){ if(my === turn && session) view.innerHTML = `<p class="err">${esc(e.message)}</p><button id="again">נסו שוב</button>`, $("#again").onclick = () => open(t) }
+}
+$("#nav").onclick = e => { const b = e.target.closest("[data-tab]"); if(b) open(b.dataset.tab) };
+$("#logout").onclick = async () => { try{ await api("logout") }catch(e){} setSession(null); login() };
+// A page left open since yesterday must not show yesterday's menu
+let shownDate = "", hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if(document.hidden) hiddenAt = Date.now();
+  else if(session && tab === "order" && SCRIPT_URL && Date.now() - hiddenAt > 600000) open("order");
+});
+
+function login(msg = ""){
+  turn++; frame();
+  view.innerHTML = `<form class="narrow"><h2>כניסה</h2><p class="mute">נכנסים פעם אחת בכל טלפון</p>
+    <label class="f"><span>מספר עובד</span><input id="u" autocomplete="username" autocapitalize="none" dir="ltr" required></label>
+    <label class="f"><span>סיסמה</span><input id="p" type="password" autocomplete="current-password" dir="ltr" required></label>
+    <p class="err" role="alert">${esc(msg)}</p><button class="go" style="width:100%">כניסה</button></form>`;
+  view.querySelector("form").onsubmit = e => { e.preventDefault(); busy(view.querySelector(".go"), view.querySelector(".err"), async () => {
+    const d = await api("login", { username: $("#u").value, password: $("#p").value });
+    setSession({ token: d.token, user: d.user }); open(d.user.role === "admin" ? "orders" : "order");
+  }) };
+}
+
+// ===== Employee: today's order =====
+async function order(live, editing){
+  const d = await api("today"); if(!live()) return;
+  shownDate = d.date;
+  const head = `<h2>${dayName(d.date)}</h2><p class="mute">${shortDate(d.date)}${d.cutoff ? " · הזמנות עד " + esc(d.cutoff) : ""}</p>`;
+  if(d.order && (!editing || !d.open)){
+    view.innerHTML = head + `<div class="done"><h3>ההזמנה שלך נשמרה</h3><dl>
+      ${["main","side","salad"].map(k => `<dt>${KIND[k]}</dt><dd>${esc(d.order[k] || "ללא")}</dd>`).join("")}</dl>
+      ${d.open ? '<button id="edit">שינוי ההזמנה</button>' : '<p class="mute">ההזמנות להיום נסגרו</p>'}</div>`;
+    if(d.open) $("#edit").onclick = () => { const my = ++turn; order(() => my === turn, true).catch(e => view.insertAdjacentHTML("beforeend", `<p class="err">${esc(e.message)}</p>`)) };
+    return;
+  }
+  if(!d.items.length){ view.innerHTML = head + '<p class="note">עדיין אין תפריט להיום.</p><button id="again">בדיקה חוזרת</button>'; $("#again").onclick = () => open("order"); return }
+  if(!d.open){ view.innerHTML = head + '<p class="note">ההזמנות להיום נסגרו ולא נשמרה הזמנה עבורך.</p>'; return }
+
+  const of = (kind, section) => d.items.filter(i => i.kind === kind && (!section || i.section === section));
+  const cur = d.order || { main:"", side:"", salad:"" };
+  const opt = (k, text) => `<label class="opt"><input type="radio" name="${k}" value="${esc(text)}" ${cur[k]===text?"checked":""}><span>${esc(text || "ללא")}</span></label>`;
+  const info = of("info","chef").map(i => i.text).join(", ");
+  view.innerHTML = head + `<form id="of" class="menu"><div>
+      <fieldset><legend>פינת שף</legend>${info ? `<p class="mute">מוגש עם: ${esc(info)}</p>` : ""}${of("main","chef").map(i => opt("main", i.text)).join("")}</fieldset></div><div>
+      <fieldset><legend>מנות עיקריות</legend>${of("main","mains").map(i => opt("main", i.text)).join("")}${opt("main","")}</fieldset></div><div>
+      <fieldset><legend>תוספת</legend>${of("side").length ? of("side").map(i => opt("side", i.text)).join("") + opt("side","") : '<p class="mute">אין תוספות בתפריט היום</p>'}</fieldset>
+      ${of("salad").length ? `<fieldset><legend>סלט בהרכבה</legend>${of("salad").map(i => opt("salad", i.text)).join("")}${opt("salad","")}</fieldset>` : ""}
+    </div></form><div class="bar"><div class="in"><p id="pick" role="status"></p><button class="go" id="send">שמירת ההזמנה</button></div></div>`;
+  const value = k => view.querySelector(`input[name=${k}]:checked`)?.value || "";
+  const pick = $("#pick"), send = $("#send");
+  const refresh = () => { pick.className = ""; pick.textContent = ["main","side","salad"].map(value).filter(Boolean).join(" · ") || "בחרו מנה עיקרית או סלט"; send.disabled = !value("main") && !value("salad") };
+  $("#of").onchange = refresh; refresh();
+  send.onclick = async () => {
+    const my = turn;
+    const ok = await busy(send, pick, () => api("saveOrder", { date: d.date, main: value("main"), side: value("side"), salad: value("salad") }));
+    if(my !== turn) return;
+    if(ok){ scrollTo(0,0); open("order") } else if(pick.isConnected){
+      pick.className = "err";
+      if(pick.dataset.stale){ send.textContent = "טעינה מחדש"; send.onclick = () => open("order") }
+    }
+  };
+}
+
+// ===== Admin: orders and Excel =====
+let range = { mode:"day", date:"" };
+async function orders(live){
+  const sun = k => addDays(k, -toDate(k).getDay());
+  const q = !range.date ? {} : range.mode === "day" ? { from: range.date, to: range.date } : { from: sun(range.date), to: addDays(sun(range.date), 6) };
+  const d = await api("orders", q); if(!live()) return;
+  if(!range.date) range.date = d.today;
+  const day = range.mode === "day";
+  const rows = orderRows(d), missing = rows.filter(r => r.missing), placed = rows.filter(r => !r.missing);
+  view.innerHTML = `<div class="row"><label class="f"><span>תאריך</span><input type="date" id="date" value="${range.date}"></label>
+      <label class="f"><span>טווח</span><select id="mode"><option value="day">יום אחד</option><option value="week" ${day?"":"selected"}>כל השבוע</option></select></label>
+      <button class="go" id="xl">הורדה לאקסל</button><button id="ref">רענון</button><span class="err" role="alert"></span></div>
+    <h2>${day ? dayName(d.from) + " " + shortDate(d.from) : "שבוע " + shortDate(d.from)}</h2>
+    <p><span class="big">${placed.length}</span> הזמנות${d.menuDays.length ? `, <span class="big">${missing.length}</span> ${day ? "עדיין לא הזמינו" : "חסרות"}` : ""}</p>
+    ${placed.length ? `<div class="sum">${["main","side","salad"].map(k => `<div><h3>${KIND[k]}</h3><ul>${count(placed,k).map(([t,n]) => `<li><span>${esc(t)}</span><b>${n}</b></li>`).join("") || '<li class="mute">אין</li>'}</ul></div>`).join("")}</div>` : ""}
+    ${rows.length ? `<div class="scroll"><table><thead><tr>${day?"":"<th>יום</th>"}<th>שם מלא</th><th>מספר עובד</th><th>פינת שף/מנה עיקרית</th><th>תוספת</th><th>סלט</th></tr></thead><tbody>
+      ${rows.map(r => `<tr>${day?"":`<td>${DAYS[toDate(r.date).getDay()]}</td>`}<td>${esc(r.name)}</td><td>${esc(r.username)}</td>${r.missing ? '<td colspan="3" class="mute">אין הזמנה</td>' : `<td>${esc(r.main)}</td><td>${esc(r.side)}</td><td>${esc(r.salad)}</td>`}</tr>`).join("")}</tbody></table></div>` : '<p class="note">אין תפריט ואין הזמנות בתאריך הזה.</p>'}`;
+  $("#date").onchange = e => { if(e.target.value){ range.date = e.target.value; open("orders") } };
+  $("#mode").onchange = e => { range.mode = e.target.value; open("orders") };
+  $("#ref").onclick = () => open("orders");
+  $("#xl").disabled = !rows.length;
+  $("#xl").onclick = e => busy(e.target, view.querySelector(".err"), () => excel(d, rows, placed));
+}
+const count = (rows, k) => { const m = new Map(); rows.forEach(r => r[k] && m.set(r[k], (m.get(r[k])||0)+1)); return [...m].sort((a,b) => b[1]-a[1]) };
+// Every active employee gets a row for every menu day, ordered or not. Days still ahead are left out.
+function orderRows(d){
+  const out = [], days = [...new Set([...d.menuDays.filter(x => x <= d.today), ...d.orders.map(o => o.date)])].sort();
+  days.forEach(date => {
+    const got = d.orders.filter(o => o.date === date), who = new Set(got.map(o => o.username));
+    const absent = d.menuDays.includes(date) ? d.users.filter(u => !who.has(u.username)).map(u => ({ date, name:u.name, username:u.username, main:"", side:"", salad:"", missing:true })) : [];
+    const by = (a,b) => a.name.localeCompare(b.name, "he");
+    out.push(...got.sort(by), ...absent.sort(by));
+  });
+  return out;
+}
+async function excel(d, rows, placed){
+  if(!window.XLSX) throw new Error("רכיב האקסל לא נטען. רעננו את הדף");
+  const wb = XLSX.utils.book_new(); wb.Workbook = { Views:[{ RTL:true }] };
+  const add = (name, aoa, widths) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = widths.map(wch => ({ wch })); ws["!autofilter"] = { ref: ws["!ref"] }; XLSX.utils.book_append_sheet(wb, ws, name) };
+  add("הזמנות", [["תאריך","יום","שם מלא","מספר עובד","פינת שף/מנה עיקרית","תוספת","סלט","סטטוס"],
+    ...rows.map(r => [shortDate(r.date), DAYS[toDate(r.date).getDay()], r.name, r.username, r.main, r.side, r.salad, r.missing ? "לא הוזמן" : "הוזמן"])], [12,9,22,12,28,22,20,10]);
+  const sum = [["תאריך","סוג","מנה","כמות"]];
+  [...new Set(placed.map(r => r.date))].forEach(date => ["main","side","salad"].forEach(k => count(placed.filter(r => r.date === date), k).forEach(([t,n]) => sum.push([shortDate(date), KIND[k], t, n]))));
+  add("סיכום לספק", sum, [12,14,28,8]);
+  const filename = `lunch-${d.from}${d.to !== d.from ? "_" + d.to : ""}.xlsx`;
+  if(window.claude?.use){
+    const dl = await window.claude.use("downloads");
+    if(!dl) throw new Error("ההורדה לא זמינה בתצוגה הזאת");
+    try{ await dl.save({ filename, data: new Blob([XLSX.write(wb, { type:"array", bookType:"xlsx" })], { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) }) }
+    catch(e){ throw new Error("הקובץ לא נשמר") }
+  } else XLSX.writeFile(wb, filename);
+}
+
+// ===== Admin: weekly menu =====
+async function menu(live){
+  const d = await api("getMenu"); if(!live()) return;
+  view.innerHTML = `<h2>העלאת תפריט שבועי</h2><p class="mute">בוחרים את התמונה שהספק שלח, בודקים מה נקרא ממנה ומפרסמים.</p>
+    <div class="row"><label class="f"><span>תמונת התפריט</span><input type="file" id="file" accept="image/*"></label><span id="samples"></span></div>
+    <p id="prog" role="status"></p><div id="out"></div>
+    ${d.days.length ? `<h2 style="margin-top:32px">תפריט שפורסם</h2><div class="sum">${d.days.map(x => `<div><h3>${dayName(x.date)} ${shortDate(x.date)}</h3><p>${x.items.filter(i => i.kind === "main").map(i => esc(i.text)).join("<br>")}</p></div>`).join("")}</div>
+    <button id="fix">תיקון התפריט שפורסם</button>` : ""}`;
+  $("#file").onchange = e => { const f = e.target.files[0]; if(f) read(f, d.today, live) };
+  if(d.days.length) $("#fix").onclick = () => review(structuredClone(d.days), null, live);
+  if(!SCRIPT_URL) window.demoSamples($("#samples"), f => read(f, d.today, live));
+}
+let reading = 0;
+async function read(file, today, live){
+  const my = ++reading, on = () => live() && my === reading, prog = $("#prog");
+  prog.className = "mute"; prog.textContent = "פותח את התמונה..."; $("#out").innerHTML = "";
+  try{
+    const img = await MenuParser.load(file), cols = MenuParser.split(img);
+    let done = 0;
+    const tick = () => { if(on()) prog.textContent = `קורא את התפריט: ${done} מתוך ${cols.length} ימים` };
+    tick();
+    const days = await Promise.all(cols.map(async (c, i) => {
+      const r = await api("ocr", { image: c.toDataURL("image/jpeg", .92).split(",")[1], ...(SCRIPT_URL ? {} : { demo: file.name + "#" + i }) });
+      done++; tick();
+      return { ...MenuParser.parse(r.text, today), img: c.toDataURL("image/jpeg", .7) };
+    }));
+    if(!on()) return;
+    prog.textContent = "";
+    review(MenuParser.fixDates(days).filter(x => x.items.length || x.date).sort((a,b) => (a.date||"9") < (b.date||"9") ? -1 : 1), img.toDataURL("image/jpeg", .9).split(",")[1], live);
+  }catch(e){ if(on()){ prog.className = "err"; prog.textContent = e.message || "לא ניתן לקרוא את התמונה" } }
+}
+function review(days, image, live){
+  const out = $("#out");
+  if(!days.length){ out.innerHTML = '<p class="note">לא נמצאו מנות בתמונה.</p>'; return }
+  const draw = () => {
+    out.innerHTML = `<h2>בדיקה לפני פרסום</h2><p>״עיקרית״, ״תוספת״ ו״סלט״ יופיעו לבחירה. ״לא לבחירה״ מוצג רק כתיאור של פינת השף.</p>
+    ${days.map((d,i) => `<section class="day" data-d="${i}"><div><label class="f"><span>${d.date ? dayName(d.date) : "לא זוהה תאריך"}</span><input type="date" class="dt" value="${d.date||""}"></label>
+      ${Object.keys(SECTION).map(s => `<h3>${SECTION[s]}</h3>${d.items.map((it,j) => it.section !== s ? "" : `<div class="dish ${it.kind}" data-i="${j}"><input aria-label="שם המנה" value="${esc(it.text)}"><select aria-label="סוג">${Object.entries(KIND).map(([k,t]) => `<option value="${k}" ${k===it.kind?"selected":""}>${k==="main"?"עיקרית":t}</option>`).join("")}</select><button aria-label="מחיקת ${esc(it.text)}">✕</button></div>`).join("")}<button data-add="${s}">הוספת שורה</button>`).join("")}</div>
+      ${d.img ? `<img src="${d.img}" alt="העמודה המקורית מהתמונה">` : ""}</section>`).join("")}
+    <div class="bar"><div class="in"><p class="err" role="alert"></p><button class="go" id="pub">פרסום התפריט</button></div></div>`;
+    $("#pub").onclick = publish;
+  };
+  const at = e => { const d = days[e.target.closest("[data-d]")?.dataset.d], i = e.target.closest("[data-i]")?.dataset.i; return { d, i, it: d?.items[i] } };
+  out.oninput = e => { const { d, it } = at(e); if(!d) return;
+    if(e.target.matches(".dt")){ d.date = e.target.value; e.target.previousElementSibling.textContent = d.date ? dayName(d.date) : "לא זוהה תאריך" }
+    else if(e.target.matches("select")){ it.kind = e.target.value; e.target.closest(".dish").className = "dish " + it.kind }
+    else if(it) it.text = e.target.value };
+  out.onclick = e => { const { d, i } = at(e); if(!d || !e.target.matches("button")) return;
+    if(e.target.dataset.add){ const s = e.target.dataset.add; d.items.push({ section:s, kind: s === "salad" ? "salad" : "main", text:"" }) } else d.items.splice(i,1);
+    const y = scrollY; draw(); scrollTo(0,y) };
+  const publish = async () => {
+    const err = out.querySelector(".err");
+    if(days.some(d => !d.date)){ err.textContent = "חסר תאריך באחד הימים"; return }
+    const r = await busy($("#pub"), err, () => api("saveMenu", { days: days.map(({ date, items }) => ({ date, items })), image }));
+    if(!r || !live()) return;
+    await open("menu"); scrollTo(0,0);
+    view.insertAdjacentHTML("afterbegin", `<p class="note" role="status">התפריט פורסם.${r.affected.length ? " הזמנות שכבר נשמרו וכוללות מנה שהוסרה: " + esc(r.affected.join(", ")) : ""}${r.imageSaved ? "" : " התמונה עצמה לא נשמרה בדרייב."}</p>`);
+  };
+  draw(); out.scrollIntoView();
+}
+
+// ===== Admin: employees =====
+async function users(live){
+  const d = await api("listUsers"); if(!live()) return;
+  const paint = (list, edit) => {
+    view.innerHTML = `<h2>עובדים</h2><p class="mute">להוספת רשימה שלמה: בגיליון, תפריט Lunch Menu, ואז Import users.</p>
+      <form class="row"><label class="f"><span>מספר עובד</span><input id="n" dir="ltr" autocomplete="off" required ${edit?"readonly":""} value="${esc(edit?.username)}"></label><label class="f"><span>שם מלא</span><input id="nm" autocomplete="off" required value="${esc(edit?.name)}"></label>
+      <label class="f"><span>${edit ? "סיסמה חדשה (לא חובה)" : "סיסמה"}</span><input id="pw" dir="ltr" autocomplete="new-password" ${edit?"":"required"}></label>
+      <label class="f"><span>הרשאה</span><select id="rl"><option value="user">עובד</option><option value="admin" ${edit?.role==="admin"?"selected":""}>מנהל</option></select></label>
+      ${edit ? `<label class="f"><span>מצב</span><select id="ac"><option value="1">פעיל</option><option value="" ${edit.active?"":"selected"}>מושבת</option></select></label>` : ""}
+      <button class="go">${edit?"שמירה":"הוספה"}</button>${edit?'<button type="button" id="cancel">ביטול</button>':""}<span class="err" role="alert"></span></form>
+      <div class="scroll"><table><thead><tr><th>שם מלא</th><th>מספר עובד</th><th>הרשאה</th><th>מצב</th><th></th></tr></thead><tbody>${list.map((u,i) => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${u.role==="admin"?"מנהל":"עובד"}</td><td>${u.active?"פעיל":"מושבת"}</td><td><button data-e="${i}">עריכה</button></td></tr>`).join("")}</tbody></table></div>`;
+    view.querySelector("form").onsubmit = e => { e.preventDefault(); busy(e.target.querySelector(".go"), view.querySelector(".err"), async () => {
+      const r = await api("saveUser", { user:{ username:$("#n").value, name:$("#nm").value, password:$("#pw").value, role:$("#rl").value, active: edit ? !!$("#ac").value : true, isNew: !edit } });
+      if(live()) paint(r.users);
+    }) };
+    if(edit) $("#cancel").onclick = () => paint(list);
+    view.querySelector("tbody").onclick = e => { if(e.target.dataset.e){ paint(list, list[e.target.dataset.e]); scrollTo(0,0) } };
+  };
+  paint(d.users);
+}
+
+// ===== Admin: settings =====
+async function settings(live){
+  const d = await api("getSettings"); if(!live()) return;
+  view.innerHTML = `<form class="narrow"><h2>הגדרות</h2>
+    <label class="f"><span>שעת סגירת ההזמנות (ריק = עד סוף היום)</span><input type="time" id="cut" value="${esc(d.cutoff)}"></label>
+    <label class="f"><span>תוספות קבועות, אחת בכל שורה</span><textarea id="sides" rows="6">${esc(d.sides.join("\n"))}</textarea></label>
+    <p class="mute">יופיעו בכל יום, בנוסף לתוספות שנקראו מהתפריט.</p><p class="err" role="status"></p><button class="go">שמירה</button></form>`;
+  view.querySelector("form").onsubmit = async e => { e.preventDefault(); const m = view.querySelector(".err");
+    if(await busy(view.querySelector(".go"), m, () => api("saveSettings", { cutoff:$("#cut").value, sides:$("#sides").value.split("\n") }))) m.textContent = "נשמר" };
+}
+
+// ===== Start =====
+const start = () => session ? open(session.user.role === "admin" ? "orders" : "order") : login();
+if(SCRIPT_URL) start();
+else{
+  const s = document.createElement("script"); s.src = "demo.js";
+  s.onload = () => window.demoStart($("#demo"), (s, t) => { setSession(s); range = { mode:"day", date:"" }; open(t || (s.user.role === "admin" ? "orders" : "order")) });
+  s.onerror = () => { view.innerHTML = '<p class="note">האפליקציה עדיין לא חוברה לגיליון (SCRIPT_URL ריק).</p>' };
+  document.body.append(s);
+}
+}
+</script>
+</body>
+</html>
