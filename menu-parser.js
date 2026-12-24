@@ -69,6 +69,10 @@ var MenuParser = {
     });
     const best = Object.keys(sunday).sort((a, b) => sunday[b] - sunday[a])[0];
     if(best) days.forEach(d => { if(d.weekday >= 0) d.date = new Date(+best + d.weekday * 864e5).toISOString().slice(0, 10) });
+    // A header that couldn't be read at all: columns run right to left, one day each,
+    // so its place in the image gives the date, if all the other columns fit that order.
+    const base = days.map((d, i) => d.date ? ms(d.date) + i * 864e5 : null).filter(x => x !== null);
+    if(base.length > 1 && base.every(x => x === base[0])) days.forEach((d, i) => { if(!d.date) d.date = new Date(base[0] - i * 864e5).toISOString().slice(0, 10) });
     return days;
   },
 
