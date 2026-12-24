@@ -12,10 +12,10 @@ var SETTINGS = "Settings";
 var USERS = "Users";
 var SESSIONS = "Sessions";
 
-var ORDER_HEADERS = ["תאריך", "שם מלא", "מספר עובד", "פינת שף/מנה עיקרית", "תוספת", "סלט", "עודכן"];
+var ORDER_HEADERS = ["תאריך", "שם מלא", "מספר עובד", "פינת שף/מנה עיקרית", "תוספת", "סלט", "עודכן", "Username"];
 var MENU_HEADERS = ["Date", "Section", "Kind", "Item"];
 var SETTING_HEADERS = ["Key", "Value"];
-var USER_HEADERS = ["Username", "Name", "Role", "Active", "Salt", "Hash", "Created"];
+var USER_HEADERS = ["Username", "Name", "Role", "Active", "Salt", "Hash", "Created", "Employee number"];
 var SESSION_HEADERS = ["TokenHash", "Username", "Created", "LastSeen", "Device"];
 
 var TZ = "Asia/Jerusalem";
@@ -112,7 +112,7 @@ function saveOrder_(data) {
   if (!pick.main && !pick.salad) return { ok: false, error: "יש לבחור מנה עיקרית או סלט" };
 
   var u = auth.user;
-  var values = [date, u.name || u.username, u.username, pick.main, pick.side, pick.salad].map(text_).concat([now_()]);
+  var values = [date, u.name || u.username, u.number, pick.main, pick.side, pick.salad].map(text_).concat([now_(), text_(u.username)]);
   var row = findOrder_(date, u.username), sheet = sheet_(ORDERS, ORDER_HEADERS);
   if (row) sheet.getRange(row.row, 1, 1, values.length).setValues([values]);
   else sheet.appendRow(values);
@@ -123,13 +123,16 @@ function saveOrder_(data) {
 function findOrder_(date, username) {
   var rows = readRows_(ORDERS, ORDER_HEADERS);
   for (var i = rows.length - 1; i >= 0; i--) {   // today's rows are at the bottom
-    if (day_(rows[i].values[0]) === date && key_(rows[i].values[2]) === username) return rows[i];
+    if (day_(rows[i].values[0]) === date && orderUser_(rows[i].values) === username) return rows[i];
   }
   return null;
 }
 
+// Rows written before the Username column was added had the username as the employee number
+function orderUser_(v) { return key_(v[7]) || key_(v[2]); }
+
 function orderOut_(v) {
-  return { date: day_(v[0]), name: String(v[1]), username: key_(v[2]), main: String(v[3]), side: String(v[4]), salad: String(v[5]) };
+  return { date: day_(v[0]), name: String(v[1]), number: String(v[2]), username: orderUser_(v), main: String(v[3]), side: String(v[4]), salad: String(v[5]) };
 }
 
 // ============ Menu, orders and settings (admins) ============
@@ -350,19 +353,19 @@ function cleanupOcrLeftovers_() {
 // ============ Sign-in and users ============
 
 function login_(data) {
-  var username = normUser_(data.username);
+  var username = normUser_(data.username);   // the username or the employee number
   var password = String(data.password || "");
-  if (!username || !password) return { ok: false, error: "יש להזין מספר עובד וסיסמה" };
+  if (!username || !password) return { ok: false, error: "יש להזין מספר עובד או שם משתמש, וסיסמה" };
 
   var cache = CacheService.getScriptCache();
   var failKey = "fail:" + username;
   var fails = Number(cache.get(failKey) || 0);
   if (fails >= MAX_FAILED_LOGINS) return { ok: false, error: "יותר מדי ניסיונות. נסו שוב בעוד 15 דקות" };
 
-  var u = findUser_(username);
+  var u = findUser_(username) || findByNumber_(username);
   if (!u || hash_(u.salt, password) !== u.hash) {
     cache.put(failKey, String(fails + 1), 900);
-    return { ok: false, error: "מספר עובד או סיסמה שגויים" };
+    return { ok: false, error: "פרטי הכניסה שגויים" };
   }
   if (!u.active) return { ok: false, error: "המשתמש מושבת. פנו למנהל" };
   cache.remove(failKey);
@@ -370,9 +373,9 @@ function login_(data) {
   var token = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
   var now = new Date();
   var th = sha_(token);
-  sheet_(SESSIONS, SESSION_HEADERS).appendRow(["'" + th, "'" + username, now, now, "'" + String(data.device || "")]);
+  sheet_(SESSIONS, SESSION_HEADERS).appendRow(["'" + th, "'" + u.username, now, now, "'" + String(data.device || "")]);
   dirty_(SESSIONS);
-  cacheSession_(th, username, now.getTime());
+  cacheSession_(th, u.username, now.getTime());
   return { ok: true, token: token, user: publicUser_(u) };
 }
 
@@ -408,9 +411,10 @@ function saveUser_(data) {
   if (auth.user.role !== "admin") return { ok: false, error: "אין הרשאת מנהל" };
 
   var u = data.user || {};
-  var username = normUser_(u.username);
+  var number = u.number === undefined ? undefined : normUser_(u.number);
+  var username = normUser_(u.username) || number;
   if (!/^[a-z0-9._-]{2,30}$/.test(username)) {
-    return { ok: false, error: "מספר עובד: 2–30 תווים (ספרות, או אותיות באנגלית)" };
+    return { ok: false, error: "שם משתמש או מספר עובד: 2–30 תווים (ספרות, או אותיות באנגלית)" };
   }
   var role = u.role === "admin" ? "admin" : "user";
   var active = u.active !== false;
@@ -421,7 +425,7 @@ function saveUser_(data) {
     return { ok: false, error: "לא ניתן להסיר הרשאת מנהל או להשבית את המשתמש שלך" };
   }
 
-  var result = upsertUser_(username, String(u.name || "").trim(), role, active, password, !!u.isNew);
+  var result = upsertUser_(username, String(u.name || "").trim(), role, active, password, !!u.isNew, number);
   if (!result.ok) return result;
 
   // Disabling a user or resetting their password signs them out everywhere
@@ -484,15 +488,19 @@ function auth_(data, touch) {
   return { user: user };
 }
 
-function upsertUser_(username, name, role, active, password, mustBeNew) {
+// number: the employee number; undefined keeps the current one
+function upsertUser_(username, name, role, active, password, mustBeNew, number) {
+  var problem = numberProblem_(username, number);
+  if (problem) return { ok: false, error: problem };
   var sheet = sheet_(USERS, USER_HEADERS);
   var rows = readRows_(USERS, USER_HEADERS);   // fresh from the sheet: row numbers must be exact
   var result = null;
   for (var i = 0; i < rows.length && !result; i++) {
     if (key_(rows[i].values[0]) !== key_(username)) continue;
-    if (mustBeNew) return { ok: false, error: "מספר העובד כבר קיים" };
+    if (mustBeNew) return { ok: false, error: "המשתמש כבר קיים" };
     var row = rows[i].row;
     sheet.getRange(row, 2, 1, 3).setValues([["'" + name, role, active]]);
+    if (number !== undefined) sheet.getRange(row, 8).setValue(text_(number));
     if (password) {
       var salt = Utilities.getUuid();
       sheet.getRange(row, 5, 1, 2).setValues([[salt, "'" + hash_(salt, password)]]);
@@ -502,20 +510,38 @@ function upsertUser_(username, name, role, active, password, mustBeNew) {
   if (!result) {
     if (!password) return { ok: false, error: "למשתמש חדש חובה להגדיר סיסמה" };
     var s = Utilities.getUuid();
-    sheet.appendRow(["'" + username, "'" + name, role, active, s, "'" + hash_(s, password), new Date()]);
+    sheet.appendRow(["'" + username, "'" + name, role, active, s, "'" + hash_(s, password), new Date(),
+      text_(number !== undefined ? number : defaultNumber_(username))]);
     result = { ok: true };
   }
   dirty_(USERS);
-  CacheService.getScriptCache().remove("users");
+  CacheService.getScriptCache().remove("users2");
   return result;
+}
+
+// Someone who signs in with their employee number has it as the username too
+function defaultNumber_(username) { return /^\d+$/.test(username) ? username : ""; }
+
+// An employee number identifies one person, both in the orders and when signing in
+function numberProblem_(username, number) {
+  if (!number) return "";
+  if (!/^[a-z0-9._-]{1,30}$/.test(number)) return "מספר עובד לא תקין";
+  var taken = allUsers_().some(function (u) {
+    return u.username !== key_(username) && (key_(u.number) === number || u.username === number);
+  });
+  return taken ? "מספר העובד כבר שייך למשתמש אחר" : "";
+}
+
+function findByNumber_(number) {
+  return allUsers_().filter(function (u) { return u.number && key_(u.number) === number; })[0] || null;
 }
 
 function allUsers_() {
   var cache = CacheService.getScriptCache();
-  var hit = cache.get("users");
+  var hit = cache.get("users2");
   if (hit) return JSON.parse(hit);
   var users = readRows_(USERS, USER_HEADERS).map(function (r) { return rowToUser_(r.values); });
-  cache.put("users", JSON.stringify(users), CACHE_SECONDS);
+  cache.put("users2", JSON.stringify(users), CACHE_SECONDS);
   return users;
 }
 
@@ -538,12 +564,13 @@ function rowToUser_(v) {
     role: v[2] === "admin" ? "admin" : "user",
     active: v[3] === true || String(v[3]).toUpperCase() === "TRUE",
     salt: String(v[4]),
-    hash: String(v[5])
+    hash: String(v[5]),
+    number: String(v[7] === undefined || v[7] === "" ? defaultNumber_(key_(v[0])) : v[7]).trim()
   };
 }
 
 function publicUser_(u) {
-  return { username: u.username, name: u.name || u.username, role: u.role };
+  return { username: u.username, number: u.number, name: u.name || u.username, role: u.role };
 }
 
 function deleteSessions_(match) {
@@ -661,29 +688,37 @@ function checkPhotoSetup() {
 }
 
 // ============ Sheet menu: bulk import users ============
-// Fill the "Import" tab (Username, Name, Password, Role), then run the menu item.
-// Existing usernames are updated; blank Password / Name / Role cells keep their current values.
+// Paste the list into the "Import" tab, one employee per row, then run the menu item.
+// Username is optional: without it, people sign in with their employee number.
+// Existing users are updated; blank Name / Password / Role cells keep their current values.
 // New users with a blank password get a random 6-digit one, written into the row.
 
 var IMPORT = "Import";
-var IMPORT_HEADERS = ["Username", "Name", "Password", "Role", "Result"];
+var IMPORT_HEADERS = ["Employee number", "Name", "Password", "Role", "Username", "Result"];
 
 function importUsers() {
   var ui = SpreadsheetApp.getUi();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(IMPORT);
 
+  // A tab from the first version (Username, Name, Password, Role, Result) gets the new column
+  if (sheet && sheet.getRange(1, 1).getValues()[0][0] === "Username") {
+    sheet.insertColumnBefore(5);
+    sheet.getRange(1, 1, 1, 6).setValues([IMPORT_HEADERS]);
+  }
   if (!sheet || sheet.getLastRow() < 2) {
     if (!sheet) {
       sheet = ss.insertSheet(IMPORT);
       sheet.appendRow(IMPORT_HEADERS);
       sheet.setFrozenRows(1);
       sheet.getRange(1, 1, 1, IMPORT_HEADERS.length).setFontWeight("bold");
-      sheet.getRange("A:C").setNumberFormat("@");   // keep passwords like 0123 as typed
+      sheet.getRange("A:E").setNumberFormat("@");   // keep numbers like 0123 as typed
     }
     ss.setActiveSheet(sheet);
-    ui.alert("Fill the Import tab: Username, Name, Password, Role (user / admin, or עובד / מנהל).\n" +
-             "Leave Password empty to get a random one. Then run this menu item again.");
+    ui.alert("Paste the employees into the Import tab, one per row:\n" +
+             "Employee number, Name, Password, Role (user / admin, or עובד / מנהל), Username.\n\n" +
+             "Password empty = a random one. Role empty = user. Username empty = the employee number.\n" +
+             "Then run this menu item again.");
     return;
   }
 
@@ -692,38 +727,45 @@ function importUsers() {
   var created = 0, updated = 0, failed = 0;
   try {
     var n = sheet.getLastRow() - 1;
-    var rows = sheet.getRange(2, 1, n, 4).getDisplayValues();
+    var rows = sheet.getRange(2, 1, n, 5).getDisplayValues();
     var seen = {};
     var passwords = [], results = [];
 
     for (var i = 0; i < rows.length; i++) {
-      var username = normUser_(rows[i][0]);
+      var number = normUser_(rows[i][0]);
       var name = String(rows[i][1]).trim();
       var password = String(rows[i][2]).trim();
       var roleText = String(rows[i][3]).trim().toLowerCase();
+      var typed = normUser_(rows[i][4]);
+      // A row without a username updates whoever already has that employee number
+      var existing = typed ? findUser_(typed) : number ? findByNumber_(number) || findUser_(number) : null;
+      var username = typed || (existing ? existing.username : number);
       var result;
 
       if (!username) {
-        result = "";
+        result = name ? "✗ חסר מספר עובד" : "";
       } else if (!/^[a-z0-9._-]{2,30}$/.test(username)) {
-        result = "✗ מספר עובד לא תקין";
+        result = "✗ מספר עובד או שם משתמש לא תקין";
       } else if (seen[username]) {
         result = "✗ מופיע פעמיים ברשימה";
       } else if (password && password.length < 4) {
         result = "✗ סיסמה קצרה מ-4 תווים";
+      } else if (!name && !existing) {
+        result = "✗ חסר שם";
       } else {
         seen[username] = true;
-        var existing = findUser_(username);
         // Empty Role / Name cells keep an existing user's current values
         var role = (roleText === "admin" || roleText === "מנהל") ? "admin"
                  : (roleText === "user" || roleText === "עובד") ? "user"
                  : existing ? existing.role : "user";
-        if (!name && existing) name = existing.name;
+        if (!name) name = existing.name;
+        var wasEmpty = !password;
         if (!existing && !password) password = String(Math.floor(100000 + Math.random() * 900000));
         // Keep an existing user's active state
-        var r = upsertUser_(username, name, role, existing ? existing.active : true, password, false);
+        var r = upsertUser_(username, name, role, existing ? existing.active : true, password, false, number || undefined);
         if (!r.ok) {
           result = "✗ " + r.error;
+          if (wasEmpty) password = "";
         } else {
           if (existing && password) deleteSessions_(function (row) { return key_(row[1]) === key_(username); });
           result = existing ? (password ? "✓ עודכן + סיסמה חדשה" : "✓ עודכן") : "✓ נוצר";
@@ -735,7 +777,7 @@ function importUsers() {
       results.push([result]);
     }
     sheet.getRange(2, 3, n, 1).setNumberFormat("@").setValues(passwords);
-    sheet.getRange(2, 5, n, 1).setValues(results);
+    sheet.getRange(2, 6, n, 1).setValues(results);
   } finally {
     lock.releaseLock();
   }

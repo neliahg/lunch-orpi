@@ -14,10 +14,10 @@ App: https://neliahg.github.io/lunch-orpi/ (after GitHub Pages is turned on)
 ## Sheet tabs (created automatically)
 | Tab | Columns |
 |---|---|
-| **Orders** | תאריך, שם מלא, מספר עובד, פינת שף/מנה עיקרית, תוספת, סלט, עודכן |
+| **Orders** | תאריך, שם מלא, מספר עובד, פינת שף/מנה עיקרית, תוספת, סלט, עודכן, Username |
 | **Menu** | Date, Section, Kind, Item |
 | **Settings** | cutoff, sides |
-| **Users**, **Sessions** | as in the tote scanner (passwords and tokens are stored only as hashes) |
+| **Users**, **Sessions** | as in the tote scanner, plus an Employee number column in Users (passwords and tokens are stored only as hashes) |
 
 Uploaded menu images are kept in a **תפריטים** folder next to the sheet.
 
@@ -28,7 +28,7 @@ Uploaded menu images are kept in a **תפריטים** folder next to the sheet.
 4. Reload the sheet. Run **Lunch Menu → Check photo reading setup** and approve the permissions, then **Lunch Menu → Create admin user**.
 5. **Deploy → New deployment → Web app** (Execute as: Me, Access: Anyone). Copy the `/exec` URL into `SCRIPT_URL` in `index.html`.
 6. Publish the folder with GitHub Pages.
-7. Add employees: **Lunch Menu → Import users from the Import tab** (Username = employee number).
+7. Add employees: **Lunch Menu → Import users from the Import tab**. The first run creates the tab: Employee number, Name, Password, Role, Username. Paste the list, run it again, and check the Result column. An empty Username means people sign in with their employee number; an empty Password creates a random one. Delete the passwords from the tab after handing them out.
 
 ## Rules
 - The server decides what today is (Israel time). Ordering ahead, or changing a past day, is refused.

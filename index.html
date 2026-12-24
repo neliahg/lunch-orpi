@@ -115,6 +115,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-cal]
 document.addEventListener("change", e => { if(!e.target.matches(".date [type=date]") || !e.target.value) return;
   const t = e.target.parentNode.firstElementChild; t.value = shortDate(e.target.value);
   t.dispatchEvent(new Event("input", { bubbles:true })); t.dispatchEvent(new Event("change", { bubbles:true })) });
+const num = x => x.number ?? x.username;   // employee number (?? covers a script that doesn't send it yet)
 const KIND = { main:"מנה עיקרית", side:"תוספת", salad:"סלט", info:"לא לבחירה" };
 const SECTION = { chef:"פינת שף", mains:"מנות עיקריות", salad:"סלט בהרכבה לבחירה" };
 
@@ -153,7 +154,7 @@ async function busy(btn, err, fn){
 // ===== Frame =====
 const TABS = { order:["ההזמנה שלי", order], orders:["הזמנות", orders], menu:["תפריט", menu], users:["עובדים", users], settings:["הגדרות", settings] };
 function frame(){
-  $("#who").textContent = session ? session.user.name + " · " + session.user.username : "";
+  $("#who").textContent = session ? [session.user.name, num(session.user)].filter(Boolean).join(" · ") : "";
   $("#logout").hidden = !session || !SCRIPT_URL;
   const admin = session?.user.role === "admin";
   $("#nav").hidden = !admin;
@@ -177,7 +178,7 @@ document.addEventListener("visibilitychange", () => {
 function login(msg = ""){
   turn++; frame();
   view.innerHTML = `<form class="narrow"><h2>כניסה</h2><p class="mute">נכנסים פעם אחת בכל טלפון</p>
-    <label class="f"><span>מספר עובד</span><input id="u" autocomplete="username" autocapitalize="none" dir="ltr" required></label>
+    <label class="f"><span>מספר עובד או שם משתמש</span><input id="u" autocomplete="username" autocapitalize="none" dir="ltr" required></label>
     <label class="f"><span>סיסמה</span><input id="p" type="password" autocomplete="current-password" dir="ltr" required></label>
     <p class="err" role="alert">${esc(msg)}</p><button class="go" style="width:100%">כניסה</button></form>`;
   view.querySelector("form").onsubmit = e => { e.preventDefault(); busy(view.querySelector(".go"), view.querySelector(".err"), async () => {
@@ -242,7 +243,7 @@ async function orders(live){
     <p><span class="big">${placed.length}</span> הזמנות${d.menuDays.length ? `, <span class="big">${missing.length}</span> ${day ? "עדיין לא הזמינו" : "חסרות"}` : ""}</p>
     ${placed.length ? `<div class="sum">${["main","side","salad"].map(k => `<div><h3>${KIND[k]}</h3><ul>${count(placed,k).map(([t,n]) => `<li><span>${esc(t)}</span><b>${n}</b></li>`).join("") || '<li class="mute">אין</li>'}</ul></div>`).join("")}</div>` : ""}
     ${rows.length ? `<div class="scroll"><table><thead><tr>${day?"":"<th>יום</th>"}<th>שם מלא</th><th>מספר עובד</th><th>פינת שף/מנה עיקרית</th><th>תוספת</th><th>סלט</th></tr></thead><tbody>
-      ${rows.map(r => `<tr>${day?"":`<td>${DAYS[toDate(r.date).getDay()]}</td>`}<td>${esc(r.name)}</td><td>${esc(r.username)}</td>${r.missing ? '<td colspan="3" class="mute">אין הזמנה</td>' : `<td>${esc(r.main)}</td><td>${esc(r.side)}</td><td>${esc(r.salad)}</td>`}</tr>`).join("")}</tbody></table></div>` : '<p class="note">אין תפריט ואין הזמנות בתאריך הזה.</p>'}`;
+      ${rows.map(r => `<tr>${day?"":`<td>${DAYS[toDate(r.date).getDay()]}</td>`}<td>${esc(r.name)}</td><td>${esc(num(r))}</td>${r.missing ? '<td colspan="3" class="mute">אין הזמנה</td>' : `<td>${esc(r.main)}</td><td>${esc(r.side)}</td><td>${esc(r.salad)}</td>`}</tr>`).join("")}</tbody></table></div>` : '<p class="note">אין תפריט ואין הזמנות בתאריך הזה.</p>'}`;
   $("#date").onchange = e => { const k = readDate(e.target.value); if(k){ range.date = k; open("orders") } else view.querySelector(".err").textContent = "תאריך לא תקין. כתבו יום/חודש/שנה" };
   $("#mode").onchange = e => { range.mode = e.target.value; open("orders") };
   $("#ref").onclick = () => open("orders");
@@ -255,7 +256,7 @@ function orderRows(d){
   const out = [], days = [...new Set([...d.menuDays.filter(x => x <= d.today), ...d.orders.map(o => o.date)])].sort();
   days.forEach(date => {
     const got = d.orders.filter(o => o.date === date), who = new Set(got.map(o => o.username));
-    const absent = d.menuDays.includes(date) ? d.users.filter(u => !who.has(u.username)).map(u => ({ date, name:u.name, username:u.username, main:"", side:"", salad:"", missing:true })) : [];
+    const absent = d.menuDays.includes(date) ? d.users.filter(u => !who.has(u.username)).map(u => ({ date, name:u.name, number:num(u), username:u.username, main:"", side:"", salad:"", missing:true })) : [];
     const by = (a,b) => a.name.localeCompare(b.name, "he");
     out.push(...got.sort(by), ...absent.sort(by));
   });
@@ -266,7 +267,7 @@ async function excel(d, rows, placed){
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views:[{ RTL:true }] };
   const add = (name, aoa, widths) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = widths.map(wch => ({ wch })); aoa.slice(1).forEach((x,i) => { ws["A"+(i+2)] = { t:"n", v: Date.parse(x[0])/864e5 + 25569, z:"dd/mm/yyyy" } }); ws["!autofilter"] = { ref: ws["!ref"] }; XLSX.utils.book_append_sheet(wb, ws, name) };
   add("הזמנות", [["תאריך","יום","שם מלא","מספר עובד","פינת שף/מנה עיקרית","תוספת","סלט","סטטוס"],
-    ...rows.map(r => [r.date, DAYS[toDate(r.date).getDay()], r.name, r.username, r.main, r.side, r.salad, r.missing ? "לא הוזמן" : "הוזמן"])], [12,9,22,12,28,22,20,10]);
+    ...rows.map(r => [r.date, DAYS[toDate(r.date).getDay()], r.name, num(r), r.main, r.side, r.salad, r.missing ? "לא הוזמן" : "הוזמן"])], [12,9,22,12,28,22,20,10]);
   const sum = [["תאריך","סוג","מנה","כמות"]];
   [...new Set(placed.map(r => r.date))].forEach(date => ["main","side","salad"].forEach(k => count(placed.filter(r => r.date === date), k).forEach(([t,n]) => sum.push([date, KIND[k], t, n]))));
   add("סיכום לספק", sum, [12,14,28,8]);
@@ -344,15 +345,16 @@ function review(days, image, live){
 async function users(live){
   const d = await api("listUsers"); if(!live()) return;
   const paint = (list, edit) => {
-    view.innerHTML = `<h2>עובדים</h2><p class="mute">להוספת רשימה שלמה: בגיליון, תפריט Lunch Menu, ואז Import users.</p>
-      <form class="row"><label class="f"><span>מספר עובד</span><input id="n" dir="ltr" autocomplete="off" required ${edit?"readonly":""} value="${esc(edit?.username)}"></label><label class="f"><span>שם מלא</span><input id="nm" autocomplete="off" required value="${esc(edit?.name)}"></label>
+    view.innerHTML = `<h2>עובדים</h2><p class="mute">להוספת הרבה עובדים יחד: בגיליון, תפריט Lunch Menu, ואז Import users from the Import tab.</p>
+      <form class="row"><label class="f"><span>מספר עובד</span><input id="n" dir="ltr" autocomplete="off" ${edit?"":"required"} value="${esc(edit && num(edit))}"></label><label class="f"><span>שם מלא</span><input id="nm" autocomplete="off" required value="${esc(edit?.name)}"></label>
+      <label class="f"><span>${edit ? "שם משתמש" : "שם משתמש (לא חובה)"}</span><input id="un" dir="ltr" autocomplete="off" autocapitalize="none" ${edit?"readonly":'placeholder="מספר העובד"'} value="${esc(edit?.username)}"></label>
       <label class="f"><span>${edit ? "סיסמה חדשה (לא חובה)" : "סיסמה"}</span><input id="pw" dir="ltr" autocomplete="new-password" ${edit?"":"required"}></label>
       <label class="f"><span>הרשאה</span><select id="rl"><option value="user">עובד</option><option value="admin" ${edit?.role==="admin"?"selected":""}>מנהל</option></select></label>
       ${edit ? `<label class="f"><span>מצב</span><select id="ac"><option value="1">פעיל</option><option value="" ${edit.active?"":"selected"}>מושבת</option></select></label>` : ""}
       <button class="go">${edit?"שמירה":"הוספה"}</button>${edit?'<button type="button" id="cancel">ביטול</button>':""}<span class="err" role="alert"></span></form>
-      <div class="scroll"><table><thead><tr><th>שם מלא</th><th>מספר עובד</th><th>הרשאה</th><th>מצב</th><th></th></tr></thead><tbody>${list.map((u,i) => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${u.role==="admin"?"מנהל":"עובד"}</td><td>${u.active?"פעיל":"מושבת"}</td><td><button data-e="${i}">עריכה</button></td></tr>`).join("")}</tbody></table></div>`;
+      <div class="scroll"><table><thead><tr><th>שם מלא</th><th>מספר עובד</th><th>שם משתמש</th><th>הרשאה</th><th>מצב</th><th></th></tr></thead><tbody>${list.map((u,i) => `<tr><td>${esc(u.name)}</td><td>${esc(num(u))}</td><td>${esc(u.username)}</td><td>${u.role==="admin"?"מנהל":"עובד"}</td><td>${u.active?"פעיל":"מושבת"}</td><td><button data-e="${i}">עריכה</button></td></tr>`).join("")}</tbody></table></div>`;
     view.querySelector("form").onsubmit = e => { e.preventDefault(); busy(e.target.querySelector(".go"), view.querySelector(".err"), async () => {
-      const r = await api("saveUser", { user:{ username:$("#n").value, name:$("#nm").value, password:$("#pw").value, role:$("#rl").value, active: edit ? !!$("#ac").value : true, isNew: !edit } });
+      const r = await api("saveUser", { user:{ username: $("#un").value || $("#n").value, number: $("#n").value, name:$("#nm").value, password:$("#pw").value, role:$("#rl").value, active: edit ? !!$("#ac").value : true, isNew: !edit } });
       if(live()) paint(r.users);
     }) };
     if(edit) $("#cancel").onclick = () => paint(list);
