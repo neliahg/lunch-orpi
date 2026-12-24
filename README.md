@@ -14,7 +14,7 @@ App: https://neliahg.github.io/lunch-orpi/ (after GitHub Pages is turned on)
 ## Sheet tabs (created automatically)
 | Tab | Columns |
 |---|---|
-| **Orders** | תאריך, שם מלא, מספר עובד, פינת שף/מנה עיקרית, תוספת, סלט, עודכן, Username |
+| **Orders** | תאריך, שם מלא, מספר עובד, פינת שף/מנה עיקרית, תוספת, סלט, עודכן, Username, הערות |
 | **Menu** | Date, Section, Kind, Item |
 | **Settings** | cutoff, sides |
 | **Users**, **Sessions** | as in the tote scanner, plus an Employee number column in Users (passwords and tokens are stored only as hashes) |
@@ -33,6 +33,7 @@ Uploaded menu images are kept in a **תפריטים** folder next to the sheet.
 ## Rules
 - The server decides what today is (Israel time). Ordering ahead, or changing a past day, is refused.
 - An order can be changed until the closing time in Settings (10:00 until an admin changes it; empty = end of day).
-- A main dish or a salad is required. A side is optional.
+- Exactly one main dish is required, from the chef's corner, the main dishes or the build-your-own salad. A side is optional.
+- A build-your-own salad is saved as "סלט בהרכבה: <topping>" in the main dish column. Side salads are offered under תוספת. The סלט column in the Orders tab is no longer filled.
 - Only dishes on the published menu are accepted.
 - In the chef's corner each line is marked as main, side, or not selectable. The app guesses, and the admin corrects before publishing.

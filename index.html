@@ -116,7 +116,7 @@ document.addEventListener("change", e => { if(!e.target.matches(".date [type=dat
   const t = e.target.parentNode.firstElementChild; t.value = shortDate(e.target.value);
   t.dispatchEvent(new Event("input", { bubbles:true })); t.dispatchEvent(new Event("change", { bubbles:true })) });
 const num = x => x.number ?? x.username;   // employee number (?? covers a script that doesn't send it yet)
-const KIND = { main:"מנה עיקרית", side:"תוספת", salad:"סלט", info:"לא לבחירה" };
+const KIND = { main:"מנה עיקרית", side:"תוספת", info:"לא לבחירה" };
 const SECTION = { chef:"פינת שף", mains:"מנות עיקריות", salad:"סלט בהרכבה לבחירה" };
 
 let session = SCRIPT_URL ? load(SESSION_KEY) : null;
@@ -194,7 +194,7 @@ async function order(live, editing){
   const head = `<h2>${dayName(d.date)}</h2><p class="mute">${shortDate(d.date)}${d.cutoff ? " · הזמנות עד " + esc(d.cutoff) : ""}</p>`;
   if(d.order && (!editing || !d.open)){
     view.innerHTML = head + `<div class="done"><h3>ההזמנה שלך נשמרה</h3><dl>
-      ${["main","side","salad"].map(k => `<dt>${KIND[k]}</dt><dd>${esc(d.order[k] || "ללא")}</dd>`).join("")}</dl>
+      ${["main","side"].map(k => `<dt>${KIND[k]}</dt><dd>${esc(d.order[k] || "ללא")}</dd>`).join("")}${d.order.note ? `<dt>הערות</dt><dd>${esc(d.order.note)}</dd>` : ""}</dl>
       ${d.open ? '<button id="edit">שינוי ההזמנה</button>' : '<p class="mute">ההזמנות להיום נסגרו</p>'}</div>`;
     if(d.open) $("#edit").onclick = () => { const my = ++turn; order(() => my === turn, true).catch(e => view.insertAdjacentHTML("beforeend", `<p class="err">${esc(e.message)}</p>`)) };
     return;
@@ -203,22 +203,23 @@ async function order(live, editing){
   if(!d.open){ view.innerHTML = head + '<p class="note">ההזמנות להיום נסגרו ולא נשמרה הזמנה עבורך.</p>'; return }
 
   const of = (kind, section) => d.items.filter(i => i.kind === kind && (!section || i.section === section));
-  const cur = d.order || { main:"", side:"", salad:"" };
-  const opt = (k, text) => `<label class="opt"><input type="radio" name="${k}" value="${esc(text)}" ${cur[k]===text?"checked":""}><span>${esc(text || "ללא")}</span></label>`;
+  const cur = d.order || { main:"", side:"", note:"" };
+  const opt = (k, text, label = text) => `<label class="opt"><input type="radio" name="${k}" value="${esc(text)}" ${cur[k]===text?"checked":""}><span>${esc(label || "ללא")}</span></label>`;
   const info = of("info","chef").map(i => i.text).join(", ");
-  view.innerHTML = head + `<form id="of" class="menu"><div>
+  view.innerHTML = head + `<p>בוחרים מנה עיקרית אחת מפינת השף, מהמנות העיקריות או מהסלט בהרכבה, ואפשר להוסיף תוספת.</p><form id="of" class="menu"><div>
       <fieldset><legend>פינת שף</legend>${info ? `<p class="mute">מוגש עם: ${esc(info)}</p>` : ""}${of("main","chef").map(i => opt("main", i.text)).join("")}</fieldset></div><div>
-      <fieldset><legend>מנות עיקריות</legend>${of("main","mains").map(i => opt("main", i.text)).join("")}${opt("main","")}</fieldset></div><div>
+      <fieldset><legend>מנות עיקריות</legend>${of("main","mains").map(i => opt("main", i.text)).join("")}</fieldset></div><div>
+      ${of("main","salad").length ? `<fieldset><legend>סלט בהרכבה</legend>${of("main","salad").map(i => opt("main", i.text, i.label)).join("")}</fieldset>` : ""}
       <fieldset><legend>תוספת</legend>${of("side").length ? of("side").map(i => opt("side", i.text)).join("") + opt("side","") : '<p class="mute">אין תוספות בתפריט היום</p>'}</fieldset>
-      ${of("salad").length ? `<fieldset><legend>סלט בהרכבה</legend>${of("salad").map(i => opt("salad", i.text)).join("")}${opt("salad","")}</fieldset>` : ""}
+      <label class="f"><span>הערות (לא חובה)</span><textarea id="note" rows="3" maxlength="200" placeholder="למשל: בלי בצל">${esc(cur.note)}</textarea></label>
     </div></form><div class="bar"><div class="in"><p id="pick" role="status"></p><button class="go" id="send">שמירת ההזמנה</button></div></div>`;
   const value = k => view.querySelector(`input[name=${k}]:checked`)?.value || "";
   const pick = $("#pick"), send = $("#send");
-  const refresh = () => { pick.className = ""; pick.textContent = ["main","side","salad"].map(value).filter(Boolean).join(" · ") || "בחרו מנה עיקרית או סלט"; send.disabled = !value("main") && !value("salad") };
+  const refresh = () => { pick.className = ""; pick.textContent = ["main","side"].map(value).filter(Boolean).join(" · ") || "בחרו מנה עיקרית"; send.disabled = !value("main") };
   $("#of").onchange = refresh; refresh();
   send.onclick = async () => {
     const my = turn;
-    const ok = await busy(send, pick, () => api("saveOrder", { date: d.date, main: value("main"), side: value("side"), salad: value("salad") }));
+    const ok = await busy(send, pick, () => api("saveOrder", { date: d.date, main: value("main"), side: value("side"), note: $("#note").value }));
     if(my !== turn) return;
     if(ok){ scrollTo(0,0); open("order") } else if(pick.isConnected){
       pick.className = "err";
@@ -241,9 +242,9 @@ async function orders(live){
       <button class="go" id="xl">הורדה לאקסל</button><button id="ref">רענון</button><span class="err" role="alert"></span></div>
     <h2>${day ? dayName(d.from) + " " + shortDate(d.from) : "שבוע " + shortDate(d.from)}</h2>
     <p><span class="big">${placed.length}</span> הזמנות${d.menuDays.length ? `, <span class="big">${missing.length}</span> ${day ? "עדיין לא הזמינו" : "חסרות"}` : ""}</p>
-    ${placed.length ? `<div class="sum">${["main","side","salad"].map(k => `<div><h3>${KIND[k]}</h3><ul>${count(placed,k).map(([t,n]) => `<li><span>${esc(t)}</span><b>${n}</b></li>`).join("") || '<li class="mute">אין</li>'}</ul></div>`).join("")}</div>` : ""}
-    ${rows.length ? `<div class="scroll"><table><thead><tr>${day?"":"<th>יום</th>"}<th>שם מלא</th><th>מספר עובד</th><th>פינת שף/מנה עיקרית</th><th>תוספת</th><th>סלט</th></tr></thead><tbody>
-      ${rows.map(r => `<tr>${day?"":`<td>${DAYS[toDate(r.date).getDay()]}</td>`}<td>${esc(r.name)}</td><td>${esc(num(r))}</td>${r.missing ? '<td colspan="3" class="mute">אין הזמנה</td>' : `<td>${esc(r.main)}</td><td>${esc(r.side)}</td><td>${esc(r.salad)}</td>`}</tr>`).join("")}</tbody></table></div>` : '<p class="note">אין תפריט ואין הזמנות בתאריך הזה.</p>'}`;
+    ${placed.length ? `<div class="sum">${["main","side"].map(k => `<div><h3>${KIND[k]}</h3><ul>${count(placed,k).map(([t,n]) => `<li><span>${esc(t)}</span><b>${n}</b></li>`).join("") || '<li class="mute">אין</li>'}</ul></div>`).join("")}</div>` : ""}
+    ${rows.length ? `<div class="scroll"><table><thead><tr>${day?"":"<th>יום</th>"}<th>שם מלא</th><th>מספר עובד</th><th>פינת שף/מנה עיקרית</th><th>תוספת</th><th>הערות</th></tr></thead><tbody>
+      ${rows.map(r => `<tr>${day?"":`<td>${DAYS[toDate(r.date).getDay()]}</td>`}<td>${esc(r.name)}</td><td>${esc(num(r))}</td>${r.missing ? '<td colspan="3" class="mute">אין הזמנה</td>' : `<td>${esc(r.main)}</td><td>${esc(r.side)}</td><td>${esc(r.note)}</td>`}</tr>`).join("")}</tbody></table></div>` : '<p class="note">אין תפריט ואין הזמנות בתאריך הזה.</p>'}`;
   $("#date").onchange = e => { const k = readDate(e.target.value); if(k){ range.date = k; open("orders") } else view.querySelector(".err").textContent = "תאריך לא תקין. כתבו יום/חודש/שנה" };
   $("#mode").onchange = e => { range.mode = e.target.value; open("orders") };
   $("#ref").onclick = () => open("orders");
@@ -256,7 +257,7 @@ function orderRows(d){
   const out = [], days = [...new Set([...d.menuDays.filter(x => x <= d.today), ...d.orders.map(o => o.date)])].sort();
   days.forEach(date => {
     const got = d.orders.filter(o => o.date === date), who = new Set(got.map(o => o.username));
-    const absent = d.menuDays.includes(date) ? d.users.filter(u => !who.has(u.username)).map(u => ({ date, name:u.name, number:num(u), username:u.username, main:"", side:"", salad:"", missing:true })) : [];
+    const absent = d.menuDays.includes(date) ? d.users.filter(u => !who.has(u.username)).map(u => ({ date, name:u.name, number:num(u), username:u.username, main:"", side:"", missing:true })) : [];
     const by = (a,b) => a.name.localeCompare(b.name, "he");
     out.push(...got.sort(by), ...absent.sort(by));
   });
@@ -266,11 +267,12 @@ async function excel(d, rows, placed){
   if(!window.XLSX) throw new Error("רכיב האקסל לא נטען. רעננו את הדף");
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views:[{ RTL:true }] };
   const add = (name, aoa, widths) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = widths.map(wch => ({ wch })); aoa.slice(1).forEach((x,i) => { ws["A"+(i+2)] = { t:"n", v: Date.parse(x[0])/864e5 + 25569, z:"dd/mm/yyyy" } }); ws["!autofilter"] = { ref: ws["!ref"] }; XLSX.utils.book_append_sheet(wb, ws, name) };
-  add("הזמנות", [["תאריך","יום","שם מלא","מספר עובד","פינת שף/מנה עיקרית","תוספת","סלט","סטטוס"],
-    ...rows.map(r => [r.date, DAYS[toDate(r.date).getDay()], r.name, num(r), r.main, r.side, r.salad, r.missing ? "לא הוזמן" : "הוזמן"])], [12,9,22,12,28,22,20,10]);
+  add("הזמנות", [["תאריך","יום","שם מלא","מספר עובד","פינת שף/מנה עיקרית","תוספת","הערות","סטטוס"],
+    ...rows.map(r => [r.date, DAYS[toDate(r.date).getDay()], r.name, num(r), r.main, r.side, r.note || "", r.missing ? "לא הוזמן" : "הוזמן"])], [12,9,22,12,34,22,34,10]);
   const sum = [["תאריך","סוג","מנה","כמות"]];
-  [...new Set(placed.map(r => r.date))].forEach(date => ["main","side","salad"].forEach(k => count(placed.filter(r => r.date === date), k).forEach(([t,n]) => sum.push([date, KIND[k], t, n]))));
-  add("סיכום לספק", sum, [12,14,28,8]);
+  [...new Set(placed.map(r => r.date))].forEach(date => ["main","side"].forEach(k => count(placed.filter(r => r.date === date), k).forEach(([t,n]) => sum.push([date, KIND[k], t, n]))));
+  placed.filter(r => r.note).forEach(r => sum.push([r.date, "הערה", r.main + ": " + r.note, 1]));
+  add("סיכום לספק", sum, [12,14,44,8]);
   const filename = `lunch-${d.from}${d.to !== d.from ? "_" + d.to : ""}.xlsx`;
   if(window.claude?.use){
     const dl = await window.claude.use("downloads");
@@ -289,7 +291,7 @@ async function menu(live){
     ${d.days.length ? `<h2 style="margin-top:32px">תפריט שפורסם</h2><div class="sum">${d.days.map(x => `<div><h3>${dayName(x.date)} ${shortDate(x.date)}</h3><p>${x.items.filter(i => i.kind === "main").map(i => esc(i.text)).join("<br>")}</p></div>`).join("")}</div>
     <button id="fix">תיקון התפריט שפורסם</button>` : ""}`;
   $("#file").onchange = e => { const f = e.target.files[0]; if(f) read(f, d.today, live) };
-  if(d.days.length) $("#fix").onclick = () => review(structuredClone(d.days), null, live);
+  if(d.days.length) $("#fix").onclick = () => review(d.days.map(x => ({ ...x, items: x.items.map(i => i.kind === "salad" ? { ...i, kind: i.section === "salad" ? "main" : "side" } : { ...i }) })), null, live);
   if(!SCRIPT_URL) window.demoSamples($("#samples"), f => read(f, d.today, live));
 }
 let reading = 0;
@@ -302,9 +304,11 @@ async function read(file, today, live){
     const tick = () => { if(on()) prog.textContent = `קורא את התפריט: ${done} מתוך ${cols.length} ימים` };
     tick();
     const days = await Promise.all(cols.map(async (c, i) => {
-      const r = await api("ocr", { image: c.toDataURL("image/jpeg", .92).split(",")[1], ...(SCRIPT_URL ? {} : { demo: file.name + "#" + i }) });
+      const wide = MenuParser.spread(c);
+      const r = await api("ocr", { image: wide.toDataURL("image/jpeg", .92).split(",")[1], ...(SCRIPT_URL ? {} : { demo: file.name + "#" + i }) });
       done++; tick();
-      return { ...MenuParser.parse(r.text, today), img: c.toDataURL("image/jpeg", .7) };
+      const got = r.text.split(/\n/).filter(t => t.trim()).length;
+      return { ...MenuParser.parse(r.text, today), joined: !!SCRIPT_URL && got < wide.lines, img: c.toDataURL("image/jpeg", .7) };
     }));
     if(!on()) return;
     prog.textContent = "";
@@ -315,8 +319,8 @@ function review(days, image, live){
   const out = $("#out");
   if(!days.length){ out.innerHTML = '<p class="note">לא נמצאו מנות בתמונה.</p>'; return }
   const draw = () => {
-    out.innerHTML = `<h2>בדיקה לפני פרסום</h2><p>״עיקרית״, ״תוספת״ ו״סלט״ יופיעו לבחירה. ״לא לבחירה״ מוצג רק כתיאור של פינת השף.</p>
-    ${days.map((d,i) => `<section class="day" data-d="${i}"><div><label class="f"><span>${d.date ? dayName(d.date) : "לא זוהה תאריך"}</span>${dateField('class="dt"', d.date)}</label>
+    out.innerHTML = `<h2>בדיקה לפני פרסום</h2><p>״עיקרית״ ו״תוספת״ יופיעו לבחירה. כל עובד בוחר מנה עיקרית אחת מכל שלושת החלקים. ״לא לבחירה״ מוצג רק כתיאור של פינת השף.</p>
+    ${days.map((d,i) => `<section class="day" data-d="${i}"><div>${d.joined ? '<p class="note">נקראו פחות שורות ממה שיש בתמונה. בדקו שאין שתי מנות באותה שורה ושלא חסרה מנה.</p>' : ""}<label class="f"><span>${d.date ? dayName(d.date) : "לא זוהה תאריך"}</span>${dateField('class="dt"', d.date)}</label>
       ${Object.keys(SECTION).map(s => `<h3>${SECTION[s]}</h3>${d.items.map((it,j) => it.section !== s ? "" : `<div class="dish ${it.kind}" data-i="${j}"><input aria-label="שם המנה" value="${esc(it.text)}"><select aria-label="סוג">${Object.entries(KIND).map(([k,t]) => `<option value="${k}" ${k===it.kind?"selected":""}>${k==="main"?"עיקרית":t}</option>`).join("")}</select><button aria-label="מחיקת ${esc(it.text)}">✕</button></div>`).join("")}<button data-add="${s}">הוספת שורה</button>`).join("")}</div>
       ${d.img ? `<img src="${d.img}" alt="העמודה המקורית מהתמונה">` : ""}</section>`).join("")}
     <div class="bar"><div class="in"><p class="err" role="alert"></p><button class="go" id="pub">פרסום התפריט</button></div></div>`;
@@ -328,7 +332,7 @@ function review(days, image, live){
     else if(e.target.matches("select")){ it.kind = e.target.value; e.target.closest(".dish").className = "dish " + it.kind }
     else if(it) it.text = e.target.value };
   out.onclick = e => { const { d, i } = at(e); if(!d || !e.target.matches("button") || e.target.matches("[data-cal]")) return;
-    if(e.target.dataset.add){ const s = e.target.dataset.add; d.items.push({ section:s, kind: s === "salad" ? "salad" : "main", text:"" }) } else d.items.splice(i,1);
+    if(e.target.dataset.add){ const s = e.target.dataset.add; d.items.push({ section:s, kind: "main", text:"" }) } else d.items.splice(i,1);
     const y = scrollY; draw(); scrollTo(0,y) };
   const publish = async () => {
     const err = out.querySelector(".err");

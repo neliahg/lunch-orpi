@@ -49,6 +49,40 @@ var MenuParser = {
     });
   },
 
+  // Google joins lines that sit close together into one paragraph ("פלאפל בצלחת לאפות"). So every
+  // text line is cut out and placed again with a wide gap, which keeps each dish on its own line.
+  spread(canvas){
+    const { width: w, height: h } = canvas, g = canvas.getContext("2d");
+    const { data } = g.getImageData(0, 0, w, h);
+    const dark = (x, y) => { const i = (y * w + x) * 4; return data[i] * .3 + data[i+1] * .59 + data[i+2] * .11 < 185 };
+    // Drawn lines aren't text: ignore x positions with a long vertical stroke and rows inked almost all across
+    const skip = new Uint8Array(w);
+    for(let x = 0; x < w; x++) for(let y = 0, run = 0; y < h; y++) if(dark(x, y)){ if(++run > h * .05) { skip[x] = 1; break } } else run = 0;
+    const lines = []; let from = -1;
+    for(let y = 0; y <= h; y++){
+      let ink = 0;
+      if(y < h) for(let x = 0; x < w; x++) if(!skip[x] && dark(x, y)) ink++;
+      const text = ink > 1 && ink < w * .7;
+      if(text && from < 0) from = y;
+      if(!text && from >= 0){ if(y - from > h * .004) lines.push([from, y]); from = -1 }
+    }
+    if(lines.length < 3) return canvas;
+    const size = lines.map(([a, b]) => b - a).sort((a, b) => a - b)[lines.length >> 1], gap = Math.round(size * 2.5);
+    const c = document.createElement("canvas"); c.width = w;
+    c.height = lines.reduce((sum, [a, b]) => sum + b - a + gap, gap);
+    const o = c.getContext("2d"); o.fillStyle = "#fff"; o.fillRect(0, 0, c.width, c.height);
+    let y = gap;
+    lines.forEach(([a, b], i) => {
+      const top = Math.max(i ? Math.ceil((lines[i-1][1] + a) / 2) : 0, a - Math.round(size * .3));
+      const end = Math.min(i < lines.length - 1 ? Math.floor((b + lines[i+1][0]) / 2) : h, b + Math.round(size * .3));
+      o.drawImage(canvas, 0, top, w, end - top, 0, y - (a - top), w, end - top);
+      y += b - a + gap;
+    });
+    o.fillStyle = "#fff"; skip.forEach((s, x) => { if(s) o.fillRect(x - 2, 0, 5, c.height) });
+    c.lines = lines.length;
+    return c;
+  },
+
   // The menu has no year: take the one that puts the date closest to today
   date(day, month, today){
     const [y, m, d] = today.split("-").map(Number), now = Date.UTC(y, m-1, d);
@@ -103,7 +137,7 @@ var MenuParser = {
         section = "chef";   // the first heading wasn't recognised: don't lose the dishes under it
       }
       if(words.replace(/ /g, "").length < 2) return;
-      out.items.push({ section, text: line, kind: section === "chef" ? MenuParser.chefKind(line) : section === "mains" ? "main" : "salad" });
+      out.items.push({ section, text: line, kind: section === "chef" ? MenuParser.chefKind(line) : "main" });
     });
     return out;
   }

@@ -12,7 +12,9 @@ var SETTINGS = "Settings";
 var USERS = "Users";
 var SESSIONS = "Sessions";
 
-var ORDER_HEADERS = ["תאריך", "שם מלא", "מספר עובד", "פינת שף/מנה עיקרית", "תוספת", "סלט", "עודכן", "Username"];
+// The סלט column isn't filled any more (salads are a main dish or a side). It stays so that
+// the columns of existing rows don't shift.
+var ORDER_HEADERS = ["תאריך", "שם מלא", "מספר עובד", "פינת שף/מנה עיקרית", "תוספת", "סלט", "עודכן", "Username", "הערות"];
 var MENU_HEADERS = ["Date", "Section", "Kind", "Item"];
 var SETTING_HEADERS = ["Key", "Value"];
 var USER_HEADERS = ["Username", "Name", "Role", "Active", "Salt", "Hash", "Created", "Employee number"];
@@ -20,6 +22,7 @@ var SESSION_HEADERS = ["TokenHash", "Username", "Created", "LastSeen", "Device"]
 
 var TZ = "Asia/Jerusalem";
 var DEFAULT_CUTOFF = "10:00";  // last time to order for the same day; admins change it in the app
+var SALAD_PREFIX = "סלט בהרכבה: ";
 var IMAGE_FOLDER = "תפריטים";  // the uploaded menu images, next to the sheet in Drive
 
 var SESSION_DAYS = 365;      // how long a phone stays signed in
@@ -103,21 +106,22 @@ function saveOrder_(data) {
   var items = dayItems_(date, s);
   if (!items.length) return { ok: false, error: "אין תפריט להיום" };
   var pick = {}, bad = false;
-  ["main", "side", "salad"].forEach(function (kind) {
+  ["main", "side"].forEach(function (kind) {
     var text = String(data[kind] || "");
     if (text && !items.some(function (it) { return it.kind === kind && it.text === text; })) bad = true;
     pick[kind] = text;
   });
   if (bad) return { ok: false, stale: true, error: "התפריט עודכן. בחרו שוב" };
-  if (!pick.main && !pick.salad) return { ok: false, error: "יש לבחור מנה עיקרית או סלט" };
+  var note = String(data.note || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!pick.main) return { ok: false, error: "יש לבחור מנה עיקרית" };
 
   var u = auth.user;
-  var values = [date, u.name || u.username, u.number, pick.main, pick.side, pick.salad].map(text_).concat([now_(), text_(u.username)]);
+  var values = [date, u.name || u.username, u.number, pick.main, pick.side, ""].map(text_).concat([now_(), text_(u.username), text_(note)]);
   var row = findOrder_(date, u.username), sheet = sheet_(ORDERS, ORDER_HEADERS);
   if (row) sheet.getRange(row.row, 1, 1, values.length).setValues([values]);
   else sheet.appendRow(values);
   dirty_(ORDERS);
-  return { ok: true, order: { main: pick.main, side: pick.side, salad: pick.salad } };
+  return { ok: true, order: { main: pick.main, side: pick.side, note: note } };
 }
 
 function findOrder_(date, username) {
@@ -132,7 +136,7 @@ function findOrder_(date, username) {
 function orderUser_(v) { return key_(v[7]) || key_(v[2]); }
 
 function orderOut_(v) {
-  return { date: day_(v[0]), name: String(v[1]), number: String(v[2]), username: orderUser_(v), main: String(v[3]), side: String(v[4]), salad: String(v[5]) };
+  return { date: day_(v[0]), name: String(v[1]), number: String(v[2]), username: orderUser_(v), main: String(v[3]), side: String(v[4]), note: String(v[8] === undefined ? "" : v[8]) };
 }
 
 // ============ Menu, orders and settings (admins) ============
@@ -147,7 +151,12 @@ function admin_(data) {
 // Menu lines for one day, plus the sides that are always available
 function dayItems_(date, settings) {
   var items = menuRows_().filter(function (m) { return m.date === date; })
-    .map(function (m) { return { section: m.section, kind: m.kind, text: m.text }; });
+    .map(function (m) {
+      // A build-your-own salad is one of the main dishes. Its name is written out in full, because
+      // the same topping (שניצל עוף שומשום) is also a regular main dish.
+      var salad = m.section === "salad" && (m.kind === "main" || m.kind === "salad");
+      return { section: m.section, kind: salad ? "main" : m.kind === "salad" ? "side" : m.kind, text: salad ? SALAD_PREFIX + m.text : m.text, label: m.text };
+    });
   if (!items.length) return [];
   settings.sides.forEach(function (text) {
     if (!items.some(function (it) { return it.kind === "side" && it.text === text; })) {
@@ -178,7 +187,7 @@ function getMenu_(data) {
 function saveMenu_(data) {
   var no = admin_(data);
   if (no) return no;
-  var KINDS = { main: 1, side: 1, salad: 1, info: 1 }, SECTIONS = { chef: 1, mains: 1, salad: 1 };
+  var KINDS = { main: 1, side: 1, info: 1 }, SECTIONS = { chef: 1, mains: 1, salad: 1 };
   var fresh = [], replaced = {};
   var days = Array.isArray(data.days) ? data.days : [];
   for (var i = 0; i < days.length; i++) {
@@ -189,8 +198,9 @@ function saveMenu_(data) {
     var seen = {}, count = 0;
     (d.items || []).forEach(function (it) {
       var text = clean_(it.text);
-      if (!text || !KINDS[it.kind] || !SECTIONS[it.section] || seen[it.kind + text]) return;
-      seen[it.kind + text] = true;
+      var key = (it.section === "salad" ? "salad:" : "") + it.kind + text;
+      if (!text || !KINDS[it.kind] || !SECTIONS[it.section] || seen[key]) return;
+      seen[key] = true;
       if (it.kind !== "info") count++;
       fresh.push({ date: d.date, section: it.section, kind: it.kind, text: text });
     });
@@ -215,7 +225,7 @@ function saveMenu_(data) {
     var o = orderOut_(r.values);
     if (!replaced[o.date]) return;
     var items = dayItems_(o.date, s);
-    var gone = ["main", "side", "salad"].some(function (k) {
+    var gone = ["main", "side"].some(function (k) {
       return o[k] && !items.some(function (it) { return it.kind === k && it.text === o[k]; });
     });
     if (gone) affected.push(o.name);
