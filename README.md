@@ -35,5 +35,6 @@ Uploaded menu images are kept in a **תפריטים** folder next to the sheet.
 - An order can be changed until the closing time in Settings (10:00 until an admin changes it; empty = end of day).
 - Exactly one main dish is required, from the chef's corner, the main dishes or the build-your-own salad. A side is optional.
 - A build-your-own salad is saved as "סלט בהרכבה: <topping>" in the main dish column. Side salads are offered under תוספת. The סלט column in the Orders tab is no longer filled.
+- An admin can delete one day's menu. Orders already placed for that day are kept.
 - Only dishes on the published menu are accepted.
 - In the chef's corner each line is marked as main, side, or not selectable. The app guesses, and the admin corrects before publishing.

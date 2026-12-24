@@ -31,7 +31,7 @@ var HASH_ROUNDS = 500;
 
 // ============ Web app entry points ============
 
-var LOCKED = { saveOrder: 1, saveMenu: 1, saveSettings: 1, saveUser: 1, logout: 1 };
+var LOCKED = { saveOrder: 1, saveMenu: 1, deleteMenu: 1, saveSettings: 1, saveUser: 1, logout: 1 };
 
 function doPost(e) {
   var data;
@@ -58,6 +58,7 @@ function doPost(e) {
       case "saveOrder":    return json_(saveOrder_(data));
       case "ocr":          return json_(ocr_(data));
       case "saveMenu":     return json_(saveMenu_(data));
+      case "deleteMenu":   return json_(deleteMenu_(data));
       case "getMenu":      return json_(getMenu_(data));
       case "orders":       return json_(orders_(data));
       case "getSettings":  return json_(getSettings_(data));
@@ -175,9 +176,11 @@ function menuRows_() {
 function getMenu_(data) {
   var no = admin_(data);
   if (no) return no;
-  var today = todayKey_(), days = {};
+  // From this week's Sunday on, so a menu with a wrong date can still be fixed or deleted
+  var today = todayKey_(), t = new Date(today + "T00:00:00Z"), days = {};
+  var from = new Date(t.getTime() - t.getUTCDay() * 86400000).toISOString().slice(0, 10);
   menuRows_().forEach(function (m) {
-    if (m.date < String(data.from || today)) return;
+    if (m.date < from) return;
     (days[m.date] = days[m.date] || []).push({ section: m.section, kind: m.kind, text: m.text });
   });
   return { ok: true, today: today, days: Object.keys(days).sort().map(function (d) { return { date: d, items: days[d] }; }) };
@@ -208,16 +211,7 @@ function saveMenu_(data) {
   }
   if (!fresh.length) return { ok: false, error: "התפריט ריק" };
 
-  var old = menuRows_(), sheet = sheet_(MENU, MENU_HEADERS);
-  var rows = old.filter(function (m) { return !replaced[m.date]; }).concat(fresh)
-    .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
-    .map(function (m) { return [m.date, m.section, m.kind, m.text].map(text_); });
-  var missing = rows.length + 1 - sheet.getMaxRows();
-  if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);
-  var last = sheet.getLastRow();
-  sheet.getRange(2, 1, rows.length, MENU_HEADERS.length).setValues(rows);
-  if (last > rows.length + 1) sheet.getRange(rows.length + 2, 1, last - rows.length - 1, MENU_HEADERS.length).clearContent();
-  dirty_(MENU);
+  writeMenu_(menuRows_().filter(function (m) { return !replaced[m.date]; }).concat(fresh));
 
   // Orders already placed for dishes that are no longer on the menu
   var s = settings_(), affected = [];
@@ -234,6 +228,28 @@ function saveMenu_(data) {
   var imageSaved = true;
   if (data.image) { try { saveImage_(data.image, days[0].date); } catch (e) { imageSaved = false; } }
   return { ok: true, affected: affected, imageSaved: imageSaved };
+}
+
+// Rewrites the whole Menu tab, sorted by date
+function writeMenu_(menu) {
+  var sheet = sheet_(MENU, MENU_HEADERS), last = sheet.getLastRow();
+  var rows = menu.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
+    .map(function (m) { return [m.date, m.section, m.kind, m.text].map(text_); });
+  var missing = rows.length + 1 - sheet.getMaxRows();
+  if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);
+  if (rows.length) sheet.getRange(2, 1, rows.length, MENU_HEADERS.length).setValues(rows);
+  if (last > rows.length + 1) sheet.getRange(rows.length + 2, 1, last - rows.length - 1, MENU_HEADERS.length).clearContent();
+  dirty_(MENU);
+}
+
+// Deletes one day's menu. Orders already placed for that day stay in the Orders tab.
+function deleteMenu_(data) {
+  var no = admin_(data);
+  if (no) return no;
+  var all = menuRows_(), keep = all.filter(function (m) { return m.date !== data.date; });
+  if (keep.length === all.length) return { ok: false, error: "אין תפריט בתאריך הזה" };
+  writeMenu_(keep);
+  return { ok: true };
 }
 
 function saveImage_(base64, date) {

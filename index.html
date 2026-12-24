@@ -288,9 +288,24 @@ async function menu(live){
   view.innerHTML = `<h2>העלאת תפריט שבועי</h2><p class="mute">בוחרים את התמונה שהספק שלח, בודקים מה נקרא ממנה ומפרסמים.</p>
     <div class="row"><label class="f"><span>תמונת התפריט</span><input type="file" id="file" accept="image/*"></label><span id="samples"></span></div>
     <p id="prog" role="status"></p><div id="out"></div>
-    ${d.days.length ? `<h2 style="margin-top:32px">תפריט שפורסם</h2><div class="sum">${d.days.map(x => `<div><h3>${dayName(x.date)} ${shortDate(x.date)}</h3><p>${x.items.filter(i => i.kind === "main").map(i => esc(i.text)).join("<br>")}</p></div>`).join("")}</div>
+    ${d.days.length ? `<h2 style="margin-top:32px">תפריט שפורסם</h2><div class="sum">${d.days.map(x => `<div><h3>${dayName(x.date)} ${shortDate(x.date)}</h3><p>${x.items.filter(i => i.kind === "main").map(i => esc(i.text)).join("<br>")}</p><div data-del="${x.date}"><button>מחיקת התפריט ליום זה</button></div></div>`).join("")}</div>
     <button id="fix">תיקון התפריט שפורסם</button>` : ""}`;
   $("#file").onchange = e => { const f = e.target.files[0]; if(f) read(f, d.today, live) };
+  view.querySelectorAll("[data-del]").forEach(box => {
+    const date = box.dataset.del, first = box.innerHTML;
+    const ask = async () => {
+      box.innerHTML = '<button>מחיקת התפריט ליום זה</button><p class="err" role="alert"></p>';
+      const o = await busy(box.querySelector("button"), box.querySelector(".err"), () => api("orders", { from: date, to: date }));
+      if(!o || !box.isConnected){ if(box.isConnected) box.querySelector("button").onclick = ask; return }
+      const n = o.orders.length;
+      box.innerHTML = `<div class="note" role="alert">למחוק את התפריט של ${dayName(date)} ${shortDate(date)}? ${n ? (n === 1 ? "הזמנה אחת שכבר נשמרה תישאר" : n + " הזמנות שכבר נשמרו יישארו") + " בטבלה." : "אין הזמנות ליום הזה."}</div>
+        <button class="go">כן, למחוק</button> <button>ביטול</button><p class="err" role="alert"></p>`;
+      const [yes, no] = box.querySelectorAll("button");
+      no.onclick = () => { box.innerHTML = first; box.firstElementChild.onclick = ask };
+      yes.onclick = async () => { if(await busy(yes, box.querySelector(".err"), () => api("deleteMenu", { date })) && live()) open("menu") };
+    };
+    box.firstElementChild.onclick = ask;
+  });
   if(d.days.length) $("#fix").onclick = () => review(d.days.map(x => ({ ...x, items: x.items.map(i => i.kind === "salad" ? { ...i, kind: i.section === "salad" ? "main" : "side" } : { ...i }) })), null, live);
   if(!SCRIPT_URL) window.demoSamples($("#samples"), f => read(f, d.today, live));
 }
