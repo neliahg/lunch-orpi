@@ -304,11 +304,29 @@ function ocr_(data) {
   }
 }
 
+// "iw" is Google's older code for Hebrew. Drive refuses a language code it doesn't know with
+// "Invalid Value", so the next option is tried; without a hint Google detects the language itself.
+var OCR_LANGUAGES = ["iw", "he", ""];
+
 function createOcrDoc_(name, blob) {
-  if (Drive.Files.create) {   // Drive API v3 (default for new projects)
-    return Drive.Files.create({ name: name, mimeType: MimeType.GOOGLE_DOCS }, blob, { ocrLanguage: "he", fields: "id" }).id;
+  for (var i = 0; ; i++) {
+    try {
+      return createOcrDocIn_(name, blob, OCR_LANGUAGES[i]);
+    } catch (e) {
+      if (i === OCR_LANGUAGES.length - 1 || !/invalid value/i.test(String(e && e.message || e))) throw e;
+    }
   }
-  return Drive.Files.insert({ title: name }, blob, { ocr: true, ocrLanguage: "he" }).id;   // v2
+}
+
+function createOcrDocIn_(name, blob, language) {
+  var options = {};
+  if (language) options.ocrLanguage = language;
+  if (Drive.Files.create) {   // Drive API v3 (default for new projects)
+    options.fields = "id";
+    return Drive.Files.create({ name: name, mimeType: MimeType.GOOGLE_DOCS }, blob, options).id;
+  }
+  options.ocr = true;
+  return Drive.Files.insert({ title: name }, blob, options).id;   // v2
 }
 
 // Removes temporary OCR files left behind by an interrupted request (checked every 15 minutes)
